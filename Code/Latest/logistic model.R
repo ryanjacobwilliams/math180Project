@@ -225,66 +225,101 @@ cat("\nSD CV Log-Loss:", sd(cv_log_loss), "\n")
 
 # 11. Ridge Logistic Regression
 
-x.train <- model.matrix(AllStar ~ ., train_data)[, -1]
-x.test <- model.matrix(AllStar ~ ., test_data)[, -1]
-
+# Create predictor matrix
+x.train <- model.matrix(AllStar ~ ., train_data)[, -1, drop = FALSE]
+x.test <- model.matrix(AllStar ~ ., test_data)[, -1, drop = FALSE]
 y.train <- as.integer(train_data$AllStar == "Yes")
 
 # Lambda values
 lambda.grid <- 10^seq(-3, 2, length = 100)
 
-# Fit Ridge regression
-ridge.model <- glmnet(x.train, y.train, family = "binomial", alpha = 0, lambda = lambda.grid)
+# Fit ridge regression
+ridge.model <- glmnet(
+  x.train,
+  y.train,
+  family = "binomial",
+  alpha = 0,
+  lambda = lambda.grid
+)
 
-# Plot coefficient paths
-plot(ridge.model, xvar = "lambda", main = "Ridge Logistic Regression")
+# 10-fold cross-validation
+ridge.cv <- cv.glmnet(
+  x.train,
+  y.train,
+  family = "binomial",
+  alpha = 0,
+  lambda = lambda.grid,
+  foldid = folds,
+  type.measure = "deviance"
+)
 
-# Cross-validation to select lambda
-ridge.cv <- cv.glmnet(x.train, y.train, family = "binomial", alpha = 0, lambda = lambda.grid, nfolds = 10, type.measure = "deviance")
-
-# Plot cross-validation results
+# Plot cross-validation
 plot(ridge.cv)
 
-# Ridge coefficients at optimal lambda
-coef(ridge.cv, s = "lambda.min")
+cat("/nRidge Regression:/n")
 
-# Predicted probabilities on test set
-ridge.prob <- as.vector(predict(ridge.cv, newx = x.test, s = "lambda.min", type = "response"))
-  
-# Ridge cross-validation log-loss
-ridge.cv.loss <- min(ridge.cv$cvm) / 2
+# Optimal lambda
+cat("Optimal Ridge Lambda:", ridge.cv$lambda.min, "\n")
+
+# Mean CV log-loss
+cat("Mean Ridge CV Log-Loss:",
+    min(ridge.cv$cvm) / 2, "\n")
 
 # Compare models
 cv.comparison <- data.frame(Model = c("Full Logistic", "Backward Selection", "Ridge Regression"),
-  CV_LogLoss = c(mean(cv_log_loss), mean(backward.cv.error),mean(ridge.cv.loss)))
+  CV_LogLoss = c(mean(cv_log_loss), mean(backward.cv.error),mean(min(ridge.cv$cvm) / 2)))
 
 cat("\nCross-Validation Comparisons:\n")
 print(cv.comparison)
 
+# ============================================================
 # 12. Export Model Plots as PNG Files
+# ============================================================
 
-# Set output directory (relative to repository root)
+# Set output directory
 output_dir <- "results"
 dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
-# 12.1 Logistic Regression ROC Curve
-png(file.path(output_dir, "Logistic_ROC.png"), width = 1000, height = 800, res = 120)
 
-plot(roc_model, main = "ROC Curve: Logistic Regression", col = "blue", lwd = 2)
+# 12.1 Logistic Regression ROC Curve
+png(file.path(output_dir, "Logistic_ROC.png"),
+    width = 1000, height = 800, res = 120)
+
+plot(
+  roc_model,
+  main = "ROC Curve: Logistic Regression",
+  col = "blue",
+  lwd = 2
+)
 
 dev.off()
+
 
 # 12.2 Precision-Recall Curve
-png(file.path(output_dir, "Logistic_PR.png"), width = 1000, height = 800, res = 120)
+png(file.path(output_dir, "Logistic_PR.png"),
+    width = 1000, height = 800, res = 120)
 
-plot(pr_model, main = "Precision-Recall Curve: Logistic Regression")
+plot(
+  pr_model,
+  main = "Precision-Recall Curve: Logistic Regression"
+)
 
 dev.off()
 
-# 12.3 Logistic Regression Cross-Validation
-png(file.path(output_dir, "Logistic_CV.png"), width = 1000, height = 800, res = 120)
 
-plot(1:K, cv_log_loss, type = "b", pch = 19, xlab = "Fold", ylab = "Validation Log-Loss", main = "10-Fold Cross-Validation: Logistic Regression")
+# 12.3 Logistic Regression Cross-Validation
+png(file.path(output_dir, "Logistic_CV.png"),
+    width = 1000, height = 800, res = 120)
+
+plot(
+  1:K,
+  cv_log_loss,
+  type = "b",
+  pch = 19,
+  xlab = "Fold",
+  ylab = "Validation Log-Loss",
+  main = "10-Fold Cross-Validation: Logistic Regression"
+)
 
 abline(h = mean(cv_log_loss), col = "red", lty = 2)
 
@@ -292,39 +327,277 @@ dev.off()
 
 
 # 12.4 Ridge Coefficient Paths
-png(file.path(output_dir, "Ridge_Coefficients.png"), width = 1000, height = 800, res = 120)
+png(file.path(output_dir, "Ridge_Coefficients.png"),
+    width = 1500, height = 900, res = 120)
 
-plot(ridge.model, xvar = "lambda", main = "Ridge Logistic Regression: Coefficient Paths")
+# Extract coefficients and predictor names
+ridge.coef <- as.matrix(coef(ridge.model))[-1, ]
+predictor.names <- rownames(ridge.coef)
+
+# Assign colors
+coef.colors <- rainbow(nrow(ridge.coef))
+
+# Split plotting space between graph and legend
+layout(matrix(c(1, 2), nrow = 1),
+       widths = c(3.5, 1.5))
+
+# Left panel: Coefficient paths
+par(mar = c(5, 5, 4, 1))
+
+matplot(
+  -log(ridge.model$lambda),
+  t(ridge.coef),
+  type = "l",
+  lty = 1,
+  lwd = 2,
+  col = coef.colors,
+  xlab = "-Log(Lambda)",
+  ylab = "Coefficients",
+  main = "Ridge Logistic Regression: Coefficient Paths"
+)
+
+# Right panel: Legend
+par(mar = c(5, 0, 4, 1))
+
+plot.new()
+
+legend(
+  "topleft",
+  legend = predictor.names,
+  col = coef.colors,
+  lty = 1,
+  lwd = 2,
+  cex = 0.85,
+  bty = "n"
+)
 
 dev.off()
 
 
 # 12.5 Ridge Cross-Validation
-png(file.path(output_dir, "Ridge_CV.png"), width = 1000, height = 800, res = 120)
+png(file.path(output_dir, "Ridge_CV.png"),
+    width = 1000, height = 800, res = 120)
 
-plot(ridge.cv, main = "Ridge Logistic Regression: Cross-Validation")
+# Increase upper margin for coefficient counts
+par(mar = c(5, 4, 6, 2))
+
+plot(ridge.cv)
+
+title(
+  main = "Ridge Logistic Regression: Cross-Validation",
+  line = 4
+)
 
 dev.off()
 
 
 # 12.6 Model Comparison
-png(file.path(output_dir, "Model_Comparison.png"), width = 1000, height = 800, res = 120)
+png(file.path(output_dir, "Model_Comparison.png"),
+    width = 1000, height = 800, res = 120)
 
-barplot(cv.comparison$CV_LogLoss, names.arg = cv.comparison$Model,col = c("steelblue", "darkgreen", "orange"),ylab = "Cross-Validated Log-Loss", 
-        main = "NBA All-Star Prediction: Model Comparison",las = 2, ylim = c(0, max(cv.comparison$CV_LogLoss) * 1.2))
+par(mar = c(10, 5, 4, 2))
+
+# Sort models by CV log-loss
+cv.comparison <- cv.comparison[
+  order(cv.comparison$CV_LogLoss), ]
+
+# Create dot plot
+plot(
+  1:nrow(cv.comparison),
+  cv.comparison$CV_LogLoss,
+  type = "b",
+  pch = 19,
+  col = "blue",
+  xaxt = "n",
+  xlab = "",
+  ylab = "Mean CV Log-Loss",
+  main = "NBA All-Star Prediction: Model Comparison",
+  ylim = range(cv.comparison$CV_LogLoss) + c(-0.001, 0.001)
+)
+
+axis(
+  1,
+  at = 1:nrow(cv.comparison),
+  labels = cv.comparison$Model,
+  las = 2
+)
+
+# Display exact values above points
+text(
+  1:nrow(cv.comparison),
+  cv.comparison$CV_LogLoss,
+  labels = round(cv.comparison$CV_LogLoss, 5),
+  pos = 3,
+  cex = 0.9
+)
 
 dev.off()
 
-
 # 12.7 Predicted Probability Distribution
-png(file.path(output_dir, "Probability_Distribution.png"), width = 1000, height = 800, res = 120)
+png(file.path(output_dir, "Probability_Distribution.png"),
+    width = 1000, height = 800, res = 120)
 
-boxplot(test_prob ~ test_data$AllStar, xlab = "Actual All-Star Status", ylab = "Predicted Probability", main = "Predicted All-Star Probabilities", col = c("lightblue", "lightgreen"))
+# Generate predictions from the full logistic model
+full.test.prob <- predict(
+  logistic_model,
+  newdata = test_data,
+  type = "response"
+)
+
+boxplot(
+  full.test.prob ~ test_data$AllStar,
+  xlab = "Actual All-Star Status",
+  ylab = "Predicted Probability",
+  main = "Logistic Regression: Predicted Probabilities",
+  col = c("lightblue", "lightgreen")
+)
 
 abline(h = 0.33, col = "red", lty = 2, lwd = 2)
 
-legend("topleft", legend = "Decision Threshold (0.33)", col = "red", lty = 2, bty = "n")
+legend(
+  "topleft",
+  legend = "Decision Threshold (0.33)",
+  col = "red",
+  lty = 2,
+  bty = "n"
+)
 
 dev.off()
 
-cat("All plots saved to:", normalizePath(output_dir), "\n")
+
+cat("\nAll plots saved to:", normalizePath(output_dir), "\n")
+
+# 12.8 Predicted probabilities for model comparison
+
+# Full logistic regression
+full.prob <- predict(
+  logistic_model,
+  newdata = test_data,
+  type = "response"
+)
+
+# Backward stepwise selection
+backward.prob <- predict(
+  glm.backward,
+  newdata = test_data,
+  type = "response"
+)
+
+# Ridge logistic regression
+ridge.prob <- as.vector(
+  predict(
+    ridge.cv,
+    newx = x.test,
+    s = "lambda.min",
+    type = "response"
+  )
+)
+
+# Calculate ROC curves
+roc.full <- roc(
+  test_data$AllStar, full.prob,
+  levels = c("No", "Yes"),
+  direction = "<", quiet = TRUE
+)
+
+roc.backward <- roc(
+  test_data$AllStar, backward.prob,
+  levels = c("No", "Yes"),
+  direction = "<", quiet = TRUE
+)
+
+roc.ridge <- roc(
+  test_data$AllStar, ridge.prob,
+  levels = c("No", "Yes"),
+  direction = "<", quiet = TRUE
+)
+
+# Export figure
+png(file.path(output_dir, "ROC_Comparison.png"),
+    width = 1000, height = 800, res = 120)
+
+plot(roc.full, col = "blue", lwd = 2,
+     legacy.axes = TRUE,
+     main = "ROC Curve: Model Comparison")
+
+plot(roc.backward, col = "darkgreen",
+     lwd = 2, add = TRUE)
+
+plot(roc.ridge, col = "red",
+     lwd = 2, add = TRUE)
+
+legend(
+  "bottomright",
+  legend = c(
+    paste0("Full Logistic: ", round(auc(roc.full), 3)),
+    paste0("Backward: ", round(auc(roc.backward), 3)),
+    paste0("Ridge: ", round(auc(roc.ridge), 3))
+  ),
+  col = c("blue", "darkgreen", "red"),
+  lwd = 2,
+  bty = "n",
+  title = "ROC-AUC"
+)
+
+dev.off()
+
+# 12.9 Precision-Recall Curve Comparison
+
+# Calculate PR curves
+pr.full <- pr.curve(
+  scores.class0 = full.prob[test_data$AllStar == "Yes"],
+  scores.class1 = full.prob[test_data$AllStar == "No"],
+  curve = TRUE
+)
+
+pr.backward <- pr.curve(
+  scores.class0 = backward.prob[test_data$AllStar == "Yes"],
+  scores.class1 = backward.prob[test_data$AllStar == "No"],
+  curve = TRUE
+)
+
+pr.ridge <- pr.curve(
+  scores.class0 = ridge.prob[test_data$AllStar == "Yes"],
+  scores.class1 = ridge.prob[test_data$AllStar == "No"],
+  curve = TRUE
+)
+
+# Export figure
+png(file.path(output_dir, "PR_Comparison.png"),
+    width = 1000, height = 800, res = 120)
+
+plot(
+  pr.full$curve[, 1],
+  pr.full$curve[, 2],
+  type = "l",
+  col = "blue",
+  lwd = 2,
+  xlab = "Recall (Sensitivity)",
+  ylab = "Precision",
+  xlim = c(0, 1),
+  ylim = c(0, 1),
+  main = "Precision-Recall Curve: Model Comparison"
+)
+
+lines(pr.backward$curve[, 1],
+      pr.backward$curve[, 2],
+      col = "darkgreen", lwd = 2)
+
+lines(pr.ridge$curve[, 1],
+      pr.ridge$curve[, 2],
+      col = "red", lwd = 2)
+
+legend(
+  "topright",
+  legend = c(
+    paste0("Full Logistic: ", round(pr.full$auc.integral, 3)),
+    paste0("Backward: ", round(pr.backward$auc.integral, 3)),
+    paste0("Ridge: ", round(pr.ridge$auc.integral, 3))
+  ),
+  col = c("blue", "darkgreen", "red"),
+  lwd = 2,
+  bty = "n",
+  title = "PR-AUC"
+)
+
+dev.off()
