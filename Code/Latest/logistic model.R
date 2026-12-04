@@ -34,14 +34,17 @@ train_data <- model_data[train_idx, ]
 test_data <- model_data[-train_idx, ]
 
 # Check response proportions
-prop.table(table(train_data$AllStar))
-prop.table(table(test_data$AllStar))
+cat("Training Set Proportions:")
+print(prop.table(table(train_data$AllStar)))
+cat("\nTesting Set Proportions:")
+print(prop.table(table(test_data$AllStar)))
 
 # 3. Fit logistic regression
 
 logistic_model <- glm(AllStar ~ ., data = train_data, family = binomial)
 
-summary(logistic_model)
+cat("\nSummary of Logistic Model:")
+print(summary(logistic_model))
 
 # 4. Test-set predictions and confusion matrix
 
@@ -52,7 +55,9 @@ test_pred <- factor(ifelse(test_prob >= 0.33, "Yes", "No"), levels = c("No", "Ye
 conf_matrix <- table(Actual = test_data$AllStar, Predicted = test_pred)
 
 # Counts and percentages of entire test set
+cat("\nConfusion Matrix:\n")
 print(conf_matrix)
+cat("\nPerentage Confusion Matrix:\n")
 print(round(100 * prop.table(conf_matrix), 2))
 
 # Classification metrics
@@ -68,6 +73,7 @@ specificity <- TN/ (TN + FP)
 
 classification_metrics <- c(Accuracy = accuracy, Precision = precision, Sensitivity = sensitivity, Specificity = specificity)
 
+cat("\nClassification Metrics:\n")
 print(classification_metrics)
 
 # 5. ROC curve
@@ -131,9 +137,10 @@ for (k in 1:K) {
 # Cross-validation summary
 cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = cv_log_loss, Baseline_LogLoss = baseline_log_loss)
 
+cat("\nCross-Validation Results:\n")
 print(cv_results)
 
-cat("Mean CV Log-Loss:", mean(cv_log_loss), "\n")
+cat("\nMean CV Log-Loss:", mean(cv_log_loss), "\n")
 cat("SD CV Log-Loss:", sd(cv_log_loss), "\n")
 cat("Baseline CV Log-Loss:", mean(baseline_log_loss), "\n")
 
@@ -149,13 +156,16 @@ abline(h = mean(cv_log_loss), col = "red", lty = 2)
 glm.backward <- step(logistic_model, direction = "backward",trace = 0)
 
 # Selected variables
-formula(glm.backward)
+cat("\nPredictors Selected for Backwards Stepwise Selection:\n")
+print(attr(terms(glm.backward), "term.labels"))
 
 # Model summary
-summary(glm.backward)
+cat("\nSummary of Backwards Stepwise Model:")
+print(summary(glm.backward))
 
 # Compare AIC
-AIC(logistic_model, glm.backward)
+cat("\nAIC Comparison:\n")
+print(AIC(logistic_model, glm.backward))
 
 test_prob <- predict(glm.backward, newdata = test_data, type = "response")
 
@@ -164,7 +174,9 @@ test_pred <- factor(ifelse(test_prob >= 0.33, "Yes", "No"), levels = c("No", "Ye
 conf_matrix <- table(Actual = test_data$AllStar, Predicted = test_pred)
 
 # Counts and percentages of entire test set
+cat("\nConfusion Matrix on Backward Stepwise Model:\n")
 print(conf_matrix)
+cat("\nPercent Confusion Matrix for Backward Stepwise Model:\n")
 print(round(100 * prop.table(conf_matrix), 2))
 
 TP <- conf_matrix["Yes", "Yes"]
@@ -179,6 +191,7 @@ specificity <- TN/ (TN + FP)
 
 classification_metrics <- c(Accuracy = accuracy, Precision = precision, Sensitivity = sensitivity, Specificity = specificity)
 
+cat("\nClassification Metrics for Backward Stepwise Model:\n")
 print(classification_metrics)
 
 # 10. Backward Selection Cross-Validation
@@ -201,9 +214,14 @@ for (k in 1:K) {
   backward.cv.error[k] <- log_loss(fold_valid$AllStar, p)
 }
 
-backward.cv.error
-mean(backward.cv.error)
-sd(backward.cv.error)
+# Cross-validation summary
+cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = cv_log_loss)
+
+cat("\nBackwards Stepwise Results:\n")
+print(cv_results)
+
+cat("\nMean Backwards Stepwise CV Log-Loss:", mean(cv_log_loss))
+cat("\nSD CV Log-Loss:", sd(cv_log_loss), "\n")
 
 # 11. Ridge Logistic Regression
 
@@ -227,9 +245,6 @@ ridge.cv <- cv.glmnet(x.train, y.train, family = "binomial", alpha = 0, lambda =
 # Plot cross-validation results
 plot(ridge.cv)
 
-# Optimal lambda
-ridge.cv$lambda.min
-
 # Ridge coefficients at optimal lambda
 coef(ridge.cv, s = "lambda.min")
 
@@ -240,10 +255,10 @@ ridge.prob <- as.vector(predict(ridge.cv, newx = x.test, s = "lambda.min", type 
 ridge.cv.loss <- min(ridge.cv$cvm) / 2
 
 # Compare models
-cv.comparison <- data.frame(
-  Model = c("Full Logistic", "Backward Selection", "Ridge Regression"),
+cv.comparison <- data.frame(Model = c("Full Logistic", "Backward Selection", "Ridge Regression"),
   CV_LogLoss = c(mean(cv_log_loss), mean(backward.cv.error),mean(ridge.cv.loss)))
 
+cat("\nCross-Validation Comparisons:\n")
 print(cv.comparison)
 
 # 12. Export Model Plots as PNG Files
@@ -259,14 +274,12 @@ plot(roc_model, main = "ROC Curve: Logistic Regression", col = "blue", lwd = 2)
 
 dev.off()
 
-
 # 12.2 Precision-Recall Curve
 png(file.path(output_dir, "Logistic_PR.png"), width = 1000, height = 800, res = 120)
 
 plot(pr_model, main = "Precision-Recall Curve: Logistic Regression")
 
 dev.off()
-
 
 # 12.3 Logistic Regression Cross-Validation
 png(file.path(output_dir, "Logistic_CV.png"), width = 1000, height = 800, res = 120)
