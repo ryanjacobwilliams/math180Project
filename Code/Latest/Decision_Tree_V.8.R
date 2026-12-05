@@ -155,9 +155,10 @@ for( f in 1:length(PosDataSets) ){
   PosHoldN[[f]] = PosDataNo[[f]][SplitN[[f]][-which( SplitN[[f]] %in% SplitN2[[f]] )], ]
 }
 
-# These two lines of code do the same as the for loop above, but splits the 
-# All Stars and non-All Stars of the whole data set 'DataSet' into training,
-# testing, and holdout, WholeTrain, WholeTest, and WholeHold respectively
+# These next lines of code do the same job as the for loop above, but for the 
+# two All Stars and non-All Stars subsections of the whole data set 'DataSet' 
+# and splits them into training, testing, and holdout, 'WholeTrain', 
+# 'WholeTest', and 'WholeHold' respectively
 
 SplitWY = sample(1:nrow(WholeYes), 2 * round(nrow(WholeYes) / 3))
 SplitWN = sample(1:nrow(WholeNo), 2 * round(nrow(WholeNo) / 3))
@@ -176,7 +177,7 @@ WholeTestN = WholeNo[SplitWN2,]
 WholeHoldY = WholeYes[SplitWY[ -which(SplitWY %in% SplitWY2)], ]
 WholeHoldN = WholeNo[SplitWN[ -which(SplitWN %in% SplitWN2)], ]
 
-
+####### Below are some checks to see if the code is working correctly
 
 for( f in 1:length( PosDataYes ) ){
   
@@ -198,6 +199,7 @@ for( f in 1:length( PosDataYes ) ){
   } else
     CheckSumsN[f] = FALSE  
 }
+
 
 # Checking that the sum of the rows for the 3 splits for the All Star and 
 # non-All Star whole data set ('WholeYes' and 'WholeNo') adds up to the same 
@@ -268,13 +270,4 @@ WTestPred = predict(WTrainTree, WholeTest, type = "class")
 
 table = table(WTestPred, WholeTrain$AllStar)
 
-
-
-for(f in 1:5){
-  cat("pos " , f, "\n")
-  print(nrow(PosTrain[[f]]))
-  print(nrow(PosTest[[f]]))
-  print(nrow(PosHold[[f]]))
-  print("################################")
-}
 
