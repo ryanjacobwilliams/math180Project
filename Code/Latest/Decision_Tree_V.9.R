@@ -12,7 +12,7 @@
 # comments (i.e. 'Example1', "Example2", 'Example3': Example2 is an item within
 # Example 1)
 
-DataSet = read.csv("E:\\Math 180 hw\\Math 180 Project\\Latest Data as of 11.20.csv",
+DataSet = read.csv("C:\\Users\\Cyrus\\Documents\\Math 180\\Math_180_project\\Latest Data as of 11.20.csv",
                    na.strings = "#N/A", stringsAsFactors = TRUE)
 
 # Removing player names and season as we will not use them as predictors, they
@@ -34,6 +34,11 @@ library(ggplot2)
 Bags = ncol(DataSet[,-1])
 W = "Whole"
 P = "Position"
+TR = "Tree"
+BA = "Bagged"
+BO = "Boosted"
+Positions = c("Center", "Point Gaurd", "Power Forward", "Shooting Gaurd",
+              "Small Forward")
 CheckSumsYN = vector()
 CheckSumsY = vector()
 CheckSumsN = vector()
@@ -56,18 +61,18 @@ PosTest = list()
 PosTrain = list()
 PosHold = list()
 PosTrainTrees = list()
-PTrainPreds = list()
-PTestPreds = list()
-PHoldPreds = list()
-PTrainTables = list()
-PTestTables = list()
-PTHoldTables = list()
-PTrainMisclasses = list()
-PTestMisclasses =  list()
-PHoldMisclasses = list()
-PTrainPrecs = list()
-PTestPrecs =  list()
-PHoldPrecs = list()
+TrainPreds = list()
+TestPreds = list()
+HoldPreds = list()
+TrainTables = list()
+TestTables = list()
+THoldTables = list()
+TrainMisclasses = list()
+TestMisclasses =  list()
+HoldMisclasses = list()
+TrainPrecs = list()
+TestPrecs =  list()
+HoldPrecs = list()
 
 
 # Dividing 'DataSet' into subsections determined by "Position" 
@@ -80,8 +85,7 @@ SmallF = DataSet[DataSet$Position == "SF",]
 # Combining each subsection of 'DataSet' by "Position" into a list (a list of 
 # data frames)
 PosDataSets = list(Center, PointG, PowerF, ShootG, SmallF)
-Positions = c("Center", "Point Gaurd", "Power Forward", "Shooting Gaurd",
-              "Small Forward")
+
 
 ####### Splitting the whole data set 'DataSet' and the position data sets 
 ####### 'PosDataSets' into All Stars and Non-All Stars
@@ -158,8 +162,10 @@ if(!all(CheckSumsYN)){
 
 for( f in 1:length(PosDataSets) ){
   
-  SplitY[[f]] = sample(1:nrow(PosDataYes[[f]]), 2 * round( nrow( PosDataYes[[f]] ) / 3 ) )
-  SplitN[[f]] = sample(1:nrow(PosDataNo[[f]]), 2 * round( nrow( PosDataNo[[f]] ) / 3 ) )
+  SplitY[[f]] = sample(1:nrow(PosDataYes[[f]]),
+                       2 * round( nrow( PosDataYes[[f]] ) / 3 ) )
+  SplitN[[f]] = sample(1:nrow(PosDataNo[[f]]),
+                       2 * round( nrow( PosDataNo[[f]] ) / 3 ) )
   
   SplitY2[[f]] = sample(SplitY[[f]], length(SplitY[[f]]) / 2)
   SplitN2[[f]] = sample(SplitN[[f]], length(SplitN[[f]]) / 2)
@@ -282,7 +288,8 @@ PosTrain[[5]] = PosTrain[[5]][-c(346,347),]
 # and whole data set
 
 for (f in 1:length(PosDataSets)){
-  if(!(nrow(PosTest[[f]]) == nrow(PosTrain[[f]]) & nrow(PosTest[[f]]) == nrow(PosHold[[f]]))){
+  if(!(nrow(PosTest[[f]]) == nrow(PosTrain[[f]]) & 
+       nrow(PosTest[[f]]) == nrow(PosHold[[f]]))){
     stop("Train, test, hold position data sets are unequal lengths")
   }
 }
@@ -292,58 +299,47 @@ if(!(nrow(WholeTest) == nrow(WholeTrain) & nrow(WholeHold) == nrow(WholeTest))){
 }
 
 
-PrintInfo = function(Tree, Train, Test, Hold, TreeType, DataSplit, f){
-  if(is(Tree) == "tree" |is(Tree) == "randomForest.formula"){
+
+PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f){
+  if(class(Tree) == "tree" |class(Tree) == "randomForest.formula"){
     
     TrainPred = predict(Tree, Train, type = "class")
     TestPred = predict(Tree, Test, type = "class")
-    HoldPred = predict(Tree, Hold, type = "class")
-    
+
     TrainTable = table(TrainPred, Train$AllStar)
     TestTable = table(TestPred, Test$AllStar)
-    HoldTable = table(HoldPred, Hold$AllStar)
-    
+
     TrainMisclass = (TrainTable[1,2] + TrainTable[2,1]) / sum(TrainTable)
     TestMisclass =  (TestTable[1,2] + TestTable[2,1]) / sum(TestTable)
-    HoldMisclass = (HoldTable[1,2] + HoldTable[2,1]) / sum(HoldTable)
-    
+
     TrainPrec = TrainTable[2,2] / sum(TrainTable[,2])
     TestPrec = TestTable[2,2] / sum(TestTable[,2])
-    HoldPrec = HoldTable[2,2] / sum(HoldTable[,2])
-    
+
     cat(TreeType, DataSplit, "Train misclassification:", round(TrainMisclass, 4), "% \n",
         TreeType, DataSplit, "Test misclassification:", round(TestMisclass, 4), "% \n",
-        TreeType, DataSplit, "Hold misclassification:", round(HoldMisclass, 4), "% \n",
         TreeType, DataSplit, "Train precision:", round(TrainPrec, 4), "% \n",
-        TreeType, DataSplit, "Test precision:", round(TestPrec, 4), "% \n",
-        TreeType, DataSplit, "Hold precision:", round(HoldPrec, 4), "% \n"
-        
+        TreeType, DataSplit, "Test precision:", round(TestPrec, 4), "% \n"
     )
     
   }else {
-    TrainPred[[f]] = predict(Tree[[f]], Train[[f]], type = "class")
-    TestPred[[f]] = predict(Tree[[f]], Test[[f]], type = "class")
-    HoldPred[[f]] = predict(Tree[[f]], Hold[[f]], type = "class")
     
-    TrainTable[[f]] = table(TrainPred[[f]], Train[[f]]$AllStar)
-    TestTable[[f]] = table(TestPred[[f]], Test[[f]]$AllStar)
-    HoldTable[[f]] = table(HoldPred[[f]], Hold[[f]]$AllStar)
-    
-    TrainMisclass[[f]] = (TrainTable[[f]][1,2] + TrainTable[[f]][2,1]) / sum(TrainTable[[f]])
-    TestMisclass[[f]] =  (TestTable[[f]][1,2] + TestTable[[f]][2,1]) / sum(TestTable[[f]])
-    HoldMisclass[[f]] = (HoldTable[[f]][1,2] + HoldTable[[f]][2,1]) / sum(HoldTable[[f]])
-    
-    TrainPrec[[f]] = TrainTable[[f]][2,2] / sum(TrainTable[[f]][,2])
-    TestPrec[[f]] = TestTable[[f]][2,2] / sum(TestTable[[f]][,2])
-    HoldPrec[[f]] = HoldTable[[f]][2,2] / sum(HoldTable[[f]][,2])
-    
-    cat(TreeType, DataSplit, "Train misclassification:", round(TrainMisclass[[f]], 4), "% \n",
-        TreeType, DataSplit, "Test misclassification:", round(TestMisclass[[f]], 4), "% \n",
-        TreeType, DataSplit, "Hold misclassification:", round(HoldMisclass[[f]], 4), "% \n",
-        TreeType, DataSplit, "Train precision:", round(TrainPrec[[f]], 4), "% \n",
-        TreeType, DataSplit, "Test precision:", round(TestPrec[[f]], 4), "% \n",
-        TreeType, DataSplit, "Hold precision:", round(HoldPrec[[f]], 4), "% \n"
-        
+    TrainPreds[[f]] = predict(Tree[[f]], Train[[f]], type = "class")
+    TestPreds[[f]] = predict(Tree[[f]], Test[[f]], type = "class")
+
+    TrainTables[[f]] = table(TrainPreds[[f]], Train[[f]]$AllStar)
+    TestTables[[f]] = table(TestPreds[[f]], Test[[f]]$AllStar)
+
+    TrainMisclasses[[f]] = (TrainTables[[f]][1,2] + TrainTables[[f]][2,1]) / sum(TrainTables[[f]])
+    TestMisclasses[[f]] =  (TestTables[[f]][1,2] + TestTables[[f]][2,1]) / sum(TestTables[[f]])
+
+    TrainPrecs[[f]] = TrainTables[[f]][2,2] / sum(TrainTables[[f]][,2])
+    TestPrecs[[f]] = TestTables[[f]][2,2] / sum(TestTables[[f]][,2])
+
+    cat("###############################################", Positions[[f]], "\n",
+        TreeType, DataSplit[[f]], "Train misclassification:", round(TrainMisclasses[[f]], 4), "% \n",
+        TreeType, DataSplit[[f]], "Test misclassification:", round(TestMisclasses[[f]], 4), "% \n",
+        TreeType, DataSplit[[f]], "Train precision:", round(TrainPrecs[[f]], 4), "% \n",
+        TreeType, DataSplit[[f]], "Test precision:", round(TestPrecs[[f]], 4), "% \n"
     )
   }
 }
@@ -353,36 +349,15 @@ WTrainTree = tree(AllStar ~., WholeTrain)
 plot(WTrainTree)
 text(WTrainTree, pretty = 1, srt = 10, cex = .65, col = "red")
 
-PrintInfo(Tree = WTrainTree, Train = WholeTrain, Test = WholeTest, Hold = WholeHold, DataSplit = )
+PrintInfo(Tree = WTrainTree, Train = WholeTrain, Test = WholeTest, DataSplit = W, TreeType = TR,)
 
-WTrainPred = predict(WTrainTree, WholeTrain, type = "class")
-WTestPred = predict(WTrainTree, WholeTest, type = "class")
-WHoldPred = predict(WTrainTree, WholeHold, type = "class")
 
-WTrainTable = table(WTrainPred, WholeTrain$AllStar)
-WTestTable = table(WTestPred, WholeTrain$AllStar)
-WTHoldTable = table(WHoldPred, WholeHold$AllStar)
-
-WTrainMisclass = (WTrainTable[1,2] + WTrainTable[2,1]) / sum(WTrainTable)
-WTestMisclass =  (WTestTable[1,2] + WTestTable[2,1]) / sum(WTestTable)
-WHoldMisclass = (WTHoldTable[1,2] + WTHoldTable[2,1]) / sum(WTHoldTable)
-
-WTrainPrec = WTrainTable[2,2] / sum(WTrainTable[2,])
-WTestPrec =  WTestTable[2,2] / sum(WTestTable[2,])
-WHoldPrec = WTHoldTable[2,2] / sum(WTHoldTable[2,])
-
-cat("Train misclassification: ", round(WTrainMisclass, 4), "% \n",
-    "Test misclassification: ", round(WTestMisclass, 4), "% \n",
-    "Hold misclassification: ", round(WHoldMisclass, 4), "% \n",
-    "Test precision: ", round(WTrainPrec, 4), "% \n",
-    "Train precision: ", round(WTestPrec, 4), "% \n",
-    "Hold precision: ", round(WHoldPrec, 4), "% \n",
-    sep =""
-    )
-
+for(f in 1:length(PosDataSets)){
+  PosTrainTrees[[f]] = tree(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
+}
 
 for( f in 1:length(PosDataSets)){
-  PosTrainTrees[[f]] = tree(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
+  
   
   PTrainPreds[[f]] = predict(PosTrainTrees[[f]], PosTrain[[f]], type = "class")
   PTestPreds[[f]] = predict(PosTrainTrees[[f]], PosTest[[f]], type = "class")
@@ -412,7 +387,11 @@ for( f in 1:length(PosDataSets)){
   
 }
 
-
+for(f in 1:length(PosDataSets)){
+  PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, TreeType = TR, DataSplit = Positions, f = f)
+  
+}
+  
 WBagTrainTree = randomForest(AllStar ~ ., data = WholeTrain, mtry = Bags)
 varImpPlot(WBagTrainTree)
 
