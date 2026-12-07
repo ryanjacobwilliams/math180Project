@@ -12,7 +12,7 @@
 # comments (i.e. 'Example1', "Example2", 'Example3': Example2 is an item within
 # Example 1)
 
-DataSet = read.csv("C:\\Users\\Cyrus\\Documents\\Math 180\\Math_180_project\\Latest Data as of 11.20.csv",
+DataSet = read.csv("E:\\Math 180 hw\\Math 180 Project\\Latest Data as of 11.20.csv",
                    na.strings = "#N/A", stringsAsFactors = TRUE)
 
 # Removing player names and season as we will not use them as predictors, they
@@ -300,8 +300,8 @@ if(!(nrow(WholeTest) == nrow(WholeTrain) & nrow(WholeHold) == nrow(WholeTest))){
 
 
 
-PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f){
-  if(class(Tree) == "tree" |class(Tree) == "randomForest.formula"){
+PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
+  if(class(Tree)[1] == "tree" |class(Tree)[1] == "randomForest.formula"){
     
     TrainPred = predict(Tree, Train, type = "class")
     TestPred = predict(Tree, Test, type = "class")
@@ -356,37 +356,6 @@ for(f in 1:length(PosDataSets)){
   PosTrainTrees[[f]] = tree(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
 }
 
-for( f in 1:length(PosDataSets)){
-  
-  
-  PTrainPreds[[f]] = predict(PosTrainTrees[[f]], PosTrain[[f]], type = "class")
-  PTestPreds[[f]] = predict(PosTrainTrees[[f]], PosTest[[f]], type = "class")
-  PHoldPreds[[f]] = predict(PosTrainTrees[[f]], PosHold[[f]], type = "class")
-  
-  PTrainTables[[f]] = table(PTrainPreds[[f]], PosTrain[[f]]$AllStar)
-  PTestTables[[f]] = table(PTestPreds[[f]], PosTest[[f]]$AllStar)
-  PTHoldTables[[f]] = table(PHoldPreds[[f]], PosHold[[f]]$AllStar)
-  
-  PTrainMisclasses[[f]] = (PTrainTables[[f]][1,2] + PTrainTables[[f]][2,1]) / sum(PTrainTables[[f]])
-  PTestMisclasses[[f]] =  (PTestTables[[f]][1,2] + PTestTables[[f]][2,1]) / sum(PTestTables[[f]])
-  PHoldMisclasses[[f]] = (PTHoldTables[[f]][1,2] + PTHoldTables[[f]][2,1]) / sum(PTHoldTables[[f]])
-  
-  PTrainPrecs[[f]] = PTrainTables[[f]][2,2] / sum(PTrainTables[[f]][2,])
-  PTestPrecs[[f]] =  PTestTables[[f]][2,2] / sum(PTestTables[[f]][2,])
-  PHoldPrecs[[f]] = PTHoldTables[[f]][2,2] / sum(PTHoldTables[[f]][2,])
-  
-  
-  cat("################################################ ", Positions[[f]], "\n",
-      "Train misclassification: ", round(PTrainMisclasses[[f]], 4), "% \n",
-      "Test misclassification: ", round(PTestMisclasses[[f]], 4), "% \n",
-      "Hold misclassification: ", round(PHoldMisclasses[[f]], 4), "% \n",
-      "Test precision: ", round(PTrainPrecs[[f]], 4), "% \n",
-      "Train precision: ", round(PTestPrecs[[f]], 4), "% \n",
-      "Hold precision: ", round(PHoldPrecs[[f]], 4), "% \n", sep = ""
-  )
-  
-}
-
 for(f in 1:length(PosDataSets)){
   PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, TreeType = TR, DataSplit = Positions, f = f)
   
@@ -396,32 +365,4 @@ WBagTrainTree = randomForest(AllStar ~ ., data = WholeTrain, mtry = Bags)
 varImpPlot(WBagTrainTree)
 
 
-WBagTrainPred = predict(WBagTrainTree, WholeTrain, type = "class")
-WBagTestPred = predict(WBagTrainTree, WholeTest, type = "class")
-WBagHoldPred = predict(WBagTrainTree, WholeHold, type = "class")
-
-WBagTrainTable = table(WBagTrainPred, WholeTrain$AllStar)
-WBagTestTable = table(WBagTestPred, WholeTest$AllStar)
-WBagHoldTable = table(WBagHoldPred, WholeHold$AllStar)
-
-WBagTrainMisclass = (WBagTrainTable[1,2] + WBagTrainTable[2,1]) / sum(WBagTrainTable)
-WBagTestMisclass =  (WBagTestTable[1,2] + WBagTestTable[2,1]) / sum(WBagTestTable)
-WHoldMisclass = (WBagHoldTable[1,2] + WBagHoldTable[2,1]) / sum(WBagHoldTable)
-
-WTrainPrec = WBagTrainTable[2,2] / sum(WBagTrainTable[2,])
-WTestPrec =  WBagTestTable[2,2] / sum(WBagTestTable[2,])
-WHoldPrec = WBagHoldTable[2,2] / sum(WBagHoldTable[2,])
-
-cat("Bag Train misclassification: ", round(WTrainMisclass, 4), "% \n",
-    "Bag Test misclassification: ", round(WTestMisclass, 4), "% \n",
-    "Bag Hold misclassification: ", round(WHoldMisclass, 4), "% \n",
-    "Bag Test precision: ", round(WTrainPrec, 4), "% \n",
-    "Train precision: ", round(WTestPrec, 4), "% \n",
-    "Hold precision: ", round(WHoldPrec, 4), "% \n",
-    sep =""
-)
-
-
-
-
-PrintInfo(Tree = WBagTrainTree, Train = WholeTrain, Test = WholeTest, Hold = WholeHold, TreeType = "Bagged", DataSplit = "Whole")
+PrintInfo(Tree = WBagTrainTree, Train = WholeTrain, Test = WholeTest, TreeType = "Bagged", DataSplit = "Whole")
