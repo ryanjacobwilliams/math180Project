@@ -29,6 +29,9 @@ library(tree)
 library(randomForest)
 library(gbm3)
 library(ggplot2)
+library(rpart.plot)
+library(rpart)
+
 
 # Initializing all variables that need it
 Bags = ncol(DataSet[,-1])
@@ -388,25 +391,59 @@ PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
 }
 
 WTrainTree = tree(AllStar ~., WholeTrain)
-WTreePlot = plot(WTrainTree, col = "blue") 
-title("Whole Dataset Training Tree")
-text(WTrainTree, pretty = 1, srt = 12, cex = .65, col = "red")
 
+WTrainRpart = rpart(AllStar ~ ., data = WholeTrain, method = "class") 
+
+rpart.plot(
+  WTrainRpart,
+  type = 4,
+  extra = 102,
+  box.palette = "blue",
+  shadow.col = "gray80",
+  branch.lty = 3,
+  fallen.leaves = F,
+  branch.lwd = 3,
+  cex = 0.45,
+  col = "white",
+  split.col = "red",
+  split.cex = 0.75,
+  main = "Whole Dataset Training Tree",
+  varlen = 15,
+  digits = 3
+)
 
 PrintInfo(Tree = WTrainTree, Train = WholeTrain, Test = WholeTest, DataSplit = W, TreeType = TR)
 
 
 for(f in 1:length(PosDataSets)){
   PosTrainTrees[[f]] = tree(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
-  PTreePlot = plot(PosTrainTrees[[f]], col = "blue")
-  title(paste(Positions[[f]], "Dataset Training Tree"))
-  text(PosTrainTrees[[f]], pretty = 2, cex = .65, col = "red")
+  
+  PTrainRpart = rpart(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
+  
+  rpart.plot(
+    PTrainRpart,
+    type = 4,
+    extra = 102,
+    box.palette = "blue",
+    shadow.col = "gray80",
+    branch.lty = 3,
+    fallen.leaves = F,
+    branch.lwd = 3,
+    cex = 0.45,
+    col = "white",
+    split.col = "red",
+    split.cex = 0.75,
+    main = paste(Positions[[f]], " Dataset Training Tree"),
+    varlen = 15,
+    digits = 3
+  )
 }
 
 for(f in 1:length(PosDataSets)){
   PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, TreeType = TR, DataSplit = Positions, f = f)
   
 }
+
 
 
 
