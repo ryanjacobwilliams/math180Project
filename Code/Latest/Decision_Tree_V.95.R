@@ -305,6 +305,7 @@ if(!(nrow(WholeTest) == nrow(WholeTrain) & nrow(WholeHold) == nrow(WholeTest))){
   stop("Train, test, and hold splits are unequal lengths for whole data set ")
 }
 
+####### Function to print summary statistics of variables
 
 
 PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
@@ -337,6 +338,8 @@ PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
     # Test Recall
     TrainTestData[3,2] <<- round(TestTable[2,2] / sum(TestTable[,2]), 4)
     
+    PosTrainTestData <<- TrainTestData
+    
     cat(DataSplit, TreeType, "Train misclassification:", TrainTestData[1,1], "% \n",
         DataSplit, TreeType, "Test misclassification:", TrainTestData[1,2], "% \n",
         DataSplit, TreeType, "Train precision:", TrainTestData[2,1], "% \n",
@@ -355,24 +358,23 @@ PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
     TestTables[[f]] = table(TestPreds[[f]], Test[[f]]$AllStar)
 
     # Train Misclassification
-    TrainTestData[1,1] = round( (TrainTables[[f]][1,2] + TrainTables[[f]][2,1]) / sum(TrainTables[[f]]), 4)
+    TrainTestData[1,1] <<- round( (TrainTables[[f]][1,2] + TrainTables[[f]][2,1]) / sum(TrainTables[[f]]), 4)
     
     # Test Misclassification
-    TrainTestData[1,2] = round( (TestTables[[f]][1,2] + TestTables[[f]][2,1]) / sum(TestTables[[f]]), 4)
+    TrainTestData[1,2] <<- round( (TestTables[[f]][1,2] + TestTables[[f]][2,1]) / sum(TestTables[[f]]), 4)
     
     # Train Precision
-    TrainTestData[2,1] = round(TrainTables[[f]][2,2] / sum(TrainTables[[f]][2,]), 4)
+    TrainTestData[2,1] <<- round(TrainTables[[f]][2,2] / sum(TrainTables[[f]][2,]), 4)
     
     # Test Precision
-    TrainTestData[2,2] = round( TestTables[[f]][2,2] / sum(TestTables[[f]][2,]), 4)
+    TrainTestData[2,2] <<- round( TestTables[[f]][2,2] / sum(TestTables[[f]][2,]), 4)
     
     # Train Recall
-    TrainTestData[3,1] = round(TrainTables[[f]][2,2] / sum(TrainTables[[f]][,2]), 4)
+    TrainTestData[3,1] <<- round(TrainTables[[f]][2,2] / sum(TrainTables[[f]][,2]), 4)
     
     # Test Recall
-    TrainTestData[3,2] = round(TestTables[[f]][2,2] / sum(TestTables[[f]][,2]), 4)
+    TrainTestData[3,2] <<- round(TestTables[[f]][2,2] / sum(TestTables[[f]][,2]), 4)
     
-    PosTrainTestData[[f]] <<- TrainTestData
 
     cat("###############################################", Positions[[f]], "\n",
          TreeType,  "Train misclassification:", TrainTestData[1,1], "% \n",
@@ -385,13 +387,19 @@ PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
 
   }
   TrainTestData <<- TrainTestData
-  if(Index == 1){
-    PosTrainTestData[[f]] <<- PosTrainTestData[[f]]
-  }
+  PosTrainTestData <<- PosTrainTestData
+  
 }
 
+
+####### Training models, starting with basic trees on the whole data and 
+####### position subsets respectively, then bagged models, then boosted
+
+
+# Whole training data set tree
 WTrainTree = tree(AllStar ~., WholeTrain)
 
+# Whole training data set plot
 WTrainRpart = rpart(AllStar ~ ., data = WholeTrain, method = "class") 
 
 rpart.plot(
@@ -412,8 +420,15 @@ rpart.plot(
   digits = 3
 )
 
-PrintInfo(Tree = WTrainTree, Train = WholeTrain, Test = WholeTest, DataSplit = W, TreeType = TR)
+# Important statistics for the basic tree models for the whole training data
+# compared to the test whole data
 
+PrintInfo(Tree = WTrainTree, Train = WholeTrain, Test = WholeTest, 
+          DataSplit = W, TreeType = TR)
+
+
+# Training the basic trees for the position subsets of the data, and making five 
+# nice plots with rpart.plot
 
 for(f in 1:length(PosDataSets)){
   PosTrainTrees[[f]] = tree(PosTrain[[f]]$AllStar ~., PosTrain[[f]])
@@ -439,14 +454,46 @@ for(f in 1:length(PosDataSets)){
   )
 }
 
+# Important statistics for the basic tree models for the position subset of the
+# training data compared to the testing data 
+
 for(f in 1:length(PosDataSets)){
-  PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, TreeType = TR, DataSplit = Positions, f = f)
+  PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, 
+            TreeType = TR, DataSplit = Positions, f = f)
+}
+
+
+# Training the bagged tree on the whole training data, and a variable 
+# importance plot
+
+BagTrainTree = randomForest(WholeTrain$AllStar ~., WholeTrain, mtry = Bags)
+
+varImpPlot(BagTrainTree, color = "black", bg = "orange", 
+           main = paste("Variable Importance for Unoptimized Bagged Tree \n 
+                        Whole Training Data Set"))
+
+
+# Important statistics for the bagged tree model for the whole training data 
+# compared to testing data
+PrintInfo(Tree = BagTrainTree, Train = WholeTrain, Test = WholeTest, 
+          TreeType = BA, DataSplit = W)
+
+
+# Training the bagged trees on the position subsets training data, and the five
+# variable importances plot
+
+for(f in 1:length(PosDataSets)){
+  PosBagTrainTrees[[f]] = randomForest(PosTrain[[f]]$AllStar ~., PosTrain[[f]], mtry = Bags)
+  varImpPlot(PosBagTrainTrees[[f]], color = "black", bg = "orange", main = paste("Variable Importance for Unoptimized Bagged Tree \n", Positions[f], "Training Data Set"))
   
 }
 
 
-
-
+# Important statistics for the bagged tree models for the position training data 
+# compared to position testing data
+for(f in 1:length(PosDataSets)){
+  PrintInfo(Tree = PosBagTrainTrees, Train = PosTrain, Test = PosTest, TreeType = BA, DataSplit = Positions, f = f)
+}
 
 
 
@@ -462,24 +509,26 @@ for(f in 1:length(PosDataSets)){
 # CutOffPrec = seq(.1, .9, .1)
 # CutOffPrec2 = 1 - CutOffPrec
 # 
+# 
 # tempList = list()
-# for( f in 1:length(CutOffPrec)){
-#   WBagTrainTree[[f]] = randomForest(AllStar ~ ., data = WholeTrain, mtry = f , cutoff = c(CutOffPrec[f],CutOffPrec2[f]))
-#   tempList[[f]] = PosTrainTestData
+# tempList2 = list()
+# 
+# BagTreesPrec = matrix(nrow = 1:length(CutOffPrec), 1:length(PosTrainTestData))
+# BagTreesRec = matrix(nrow = 1:length(CutOffPrec), 1:length(PosTrainTestData))
+# 
+# for(g in 1:length(CutOffPrec)){
+#   for(f in 1:length(PosTrainTestData)){
+#     WBagTrainTree[[f]] = randomForest(AllStar ~ ., data = WholeTrain, mtry = Bags , cutoff = c(CutOffPrec[g],CutOffPrec2[g]))
+#     print(PosTrainTestData)
+#     PrintInfo(Tree = WBagTrainTree[[f]], Train = WholeTrain, Test = WholeTest, TreeType = "Bagged", DataSplit = "Whole", f = f)
+#     BagTreesPrec[g,f] = PosTrainTestData[[f]][2,2]
+#     print(BagTreesPrec)
+#     BagTreesRec[g,f] = PosTrainTestData[[f]][3,2]
+#   }
 # }
 # 
-# 
-# BagTreesPrec = matrix()
-# BagTreesRec = vector()
-# for(g in 1:length(tempList))
-#   for(f in 1:length(PosTrainTestData)){
-#     BagTreesPrec[f] = PosTrainTestData[[f]][[2,2]]
-#     BagTreesRec[f] = PosTrainTestData[[f]][[3,2]]
-#   }
-# 
-# 
 #   plot(x = ,y = PosTrainTestData[[f]][[3,2]])
-#   
+# 
 # #varImpPlot(WBagTrainTree)
 # 
 # for( f in 1:length(CutOffPrec)){
@@ -489,10 +538,3 @@ for(f in 1:length(PosDataSets)){
 # 
 # 
 # #######
-# for(f in 1:length(PosDataSets)){
-#   PosBagTrainTrees[[f]] = randomForest(PosTrain[[f]]$AllStar ~., PosTrain[[f]], mtry = Bags)
-# }
-# 
-# for(f in 1:length(PosDataSets)){
-#   PrintInfo(Tree = PosTrainTrees, Train = PosTrain, Test = PosTest, TreeType = TR, DataSplit = Positions, f = f)
-# }
