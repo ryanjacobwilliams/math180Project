@@ -111,7 +111,6 @@ log_loss <- function(actual, predicted) {
 }
 
 cv_log_loss <- numeric(K)
-baseline_log_loss <- numeric(K)
 
 for (k in 1:K) {
   
@@ -127,22 +126,16 @@ for (k in 1:K) {
   
   # Calculate validation log-loss
   cv_log_loss[k] <- log_loss(fold_valid$AllStar, fold_prob)
-  
-  # Baseline: predict training-fold All-Star prevalence
-  baseline_prob <- mean(fold_train$AllStar == "Yes")
-  
-  baseline_log_loss[k] <- log_loss(fold_valid$AllStar, rep(baseline_prob, nrow(fold_valid)))
 }
 
 # Cross-validation summary
-cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = cv_log_loss, Baseline_LogLoss = baseline_log_loss)
+cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = cv_log_loss)
 
 cat("\nCross-Validation Results:\n")
 print(cv_results)
 
 cat("\nMean CV Log-Loss:", mean(cv_log_loss), "\n")
 cat("SD CV Log-Loss:", sd(cv_log_loss), "\n")
-cat("Baseline CV Log-Loss:", mean(baseline_log_loss), "\n")
 
 # 8. Cross-validation plot
 
@@ -215,13 +208,13 @@ for (k in 1:K) {
 }
 
 # Cross-validation summary
-cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = cv_log_loss)
+cv_results <- data.frame(Fold = 1:K, Logistic_LogLoss = backward.cv.error)
 
 cat("\nBackwards Stepwise Results:\n")
 print(cv_results)
 
-cat("\nMean Backwards Stepwise CV Log-Loss:", mean(cv_log_loss))
-cat("\nSD CV Log-Loss:", sd(cv_log_loss), "\n")
+cat("\nMean Backwards Stepwise CV Log-Loss:", mean(backward.cv.error))
+cat("\nSD CV Log-Loss:", sd(backward.cv.error), "\n")
 
 # 11. Ridge Logistic Regression
 
@@ -256,7 +249,7 @@ ridge.cv <- cv.glmnet(
 # Plot cross-validation
 plot(ridge.cv)
 
-cat("/nRidge Regression:/n")
+cat("\nRidge Regression:\n")
 
 # Optimal lambda
 cat("Optimal Ridge Lambda:", ridge.cv$lambda.min, "\n")
@@ -272,6 +265,95 @@ cv.comparison <- data.frame(Model = c("Full Logistic", "Backward Selection", "Ri
 cat("\nCross-Validation Comparisons:\n")
 print(cv.comparison)
 
+# Predict probabilities on testing set
+ridge.prob <- as.vector(
+  predict(ridge.cv, newx = x.test,
+          s = "lambda.min", type = "response")
+)
+
+# Classify observations
+ridge.pred <- factor(
+  ifelse(ridge.prob >= 0.33, "Yes", "No"),
+  levels = c("No", "Yes")
+)
+
+# Confusion matrix
+ridge.conf <- table(
+  Actual = test_data$AllStar,
+  Predicted = ridge.pred
+)
+
+cat("\nRidge Regression Confusion Matrix:\n")
+print(ridge.conf)
+
+# Classification metrics
+TP <- ridge.conf["Yes", "Yes"]
+TN <- ridge.conf["No", "No"]
+FP <- ridge.conf["No", "Yes"]
+FN <- ridge.conf["Yes", "No"]
+
+accuracy <- (TP + TN) / sum(ridge.conf)
+precision <- TP / (TP + FP)
+sensitivity <- TP / (TP + FN)
+specificity <- TN / (TN + FP)
+
+ridge.metrics <- c(
+  Accuracy = accuracy,
+  Precision = precision,
+  Sensitivity = sensitivity,
+  Specificity = specificity
+)
+
+cat("\nRidge Regression Classification Metrics:\n")
+print(ridge.metrics)
+
+# 12 Assess overfitting
+
+# Training Log-Loss
+train.loss <- c(
+  log_loss(train_data$AllStar,
+           predict(logistic_model, type = "response")),
+  
+  log_loss(train_data$AllStar,
+           predict(glm.backward, type = "response")),
+  
+  log_loss(train_data$AllStar,
+           as.vector(predict(ridge.cv, newx = x.train,
+                             s = "lambda.min", type = "response")))
+)
+
+# Cross-Validation Log-Loss
+cv.loss <- c(
+  mean(cv_log_loss),
+  mean(backward.cv.error),
+  min(ridge.cv$cvm) / 2
+)
+
+# Testing Log-Loss
+test.loss <- c(
+  log_loss(test_data$AllStar,
+           predict(logistic_model, newdata = test_data,
+                   type = "response")),
+  
+  log_loss(test_data$AllStar,
+           predict(glm.backward, newdata = test_data,
+                   type = "response")),
+  
+  log_loss(test_data$AllStar, ridge.prob)
+)
+
+# Compare Results
+overfit.comparison <- data.frame(
+  Model = c("Full Logistic",
+            "Backward Selection",
+            "Ridge Regression"),
+  Training = train.loss,
+  Validation = cv.loss,
+  Testing = test.loss
+)
+
+cat("\nOverfitting Analysis:\n")
+print(overfit.comparison)
 # ============================================================
 # 12. Export Model Plots as PNG Files
 # ============================================================
@@ -520,7 +602,7 @@ plot(roc.full, col = "blue", lwd = 2,
      legacy.axes = TRUE,
      main = "ROC Curve: Model Comparison")
 
-plot(roc.backward, col = "darkgreen",
+plot(roc.backward, col = "black",
      lwd = 2, add = TRUE)
 
 plot(roc.ridge, col = "red",
@@ -533,7 +615,7 @@ legend(
     paste0("Backward: ", round(auc(roc.backward), 3)),
     paste0("Ridge: ", round(auc(roc.ridge), 3))
   ),
-  col = c("blue", "darkgreen", "red"),
+  col = c("blue", "black", "red"),
   lwd = 2,
   bty = "n",
   title = "ROC-AUC"
@@ -581,7 +663,7 @@ plot(
 
 lines(pr.backward$curve[, 1],
       pr.backward$curve[, 2],
-      col = "darkgreen", lwd = 2)
+      col = "black", lwd = 2)
 
 lines(pr.ridge$curve[, 1],
       pr.ridge$curve[, 2],
@@ -594,10 +676,86 @@ legend(
     paste0("Backward: ", round(pr.backward$auc.integral, 3)),
     paste0("Ridge: ", round(pr.ridge$auc.integral, 3))
   ),
-  col = c("blue", "darkgreen", "red"),
+  col = c("blue", "black", "red"),
   lwd = 2,
   bty = "n",
   title = "PR-AUC"
+)
+
+dev.off()
+
+# 12.10 Overfitting Analysis Plot
+
+png(file.path(output_dir, "Overfitting_Analysis.png"),
+    width = 1200, height = 800, res = 120)
+
+loss.matrix <- rbind(train.loss, cv.loss, test.loss)
+
+barplot(
+  loss.matrix,
+  beside = TRUE,
+  names.arg = c("Full Logistic", "Backward", "Ridge"),
+  col = c("steelblue", "black", "indianred"),
+  ylim = c(0, 0.25),
+  ylab = "Log-Loss",
+  main = "Training, Validation, and Testing Log-Loss",
+  legend.text = c("Training", "Validation", "Testing"),
+  args.legend = list(x = "topright", bty = "n")
+)
+
+dev.off()
+
+# 12.11 Logistic Curve with Data Points and 0.33 Decision Line
+
+png(file.path(output_dir, "Logistic_Curve_FullModel.png"),
+    width = 1200, height = 800, res = 120)
+
+# Linear predictor (model score) for test data
+eta <- predict(logistic_model, newdata = test_data, type = "link")
+
+# Predicted probabilities
+p_hat <- predict(logistic_model, newdata = test_data, type = "response")
+
+# Actual outcomes as 0/1
+y_num <- ifelse(test_data$AllStar == "Yes", 1, 0)
+
+# Order values so the curve is drawn smoothly
+ord <- order(eta)
+eta_ord <- eta[ord]
+p_ord <- p_hat[ord]
+
+# Jitter the 0/1 outcomes slightly so points are visible
+y_jitter <- jitter(y_num, amount = 0.03)
+
+plot(
+  eta, y_jitter,
+  pch = 16,
+  col = rgb(0, 0, 0, 0.35),
+  xlab = "Linear Predictor (Model Score)",
+  ylab = "All-Star Outcome / Predicted Probability",
+  main = "Logistic Regression Curve with Outcomes",
+  ylim = c(-0.05, 1.05)
+)
+
+# Logistic curve
+lines(eta_ord, p_ord, col = "blue", lwd = 3)
+
+# Decision threshold at p = 0.33
+abline(h = 0.33, col = "red", lty = 2, lwd = 2)
+
+# Corresponding cutoff on the linear predictor scale
+abline(v = qlogis(0.33), col = "black", lty = 2, lwd = 2)
+
+legend(
+  "topleft",
+  legend = c("Observed outcomes", "Logistic curve",
+             "Decision threshold = 0.33",
+             "Equivalent score cutoff"),
+  col = c(rgb(0,0,0,0.35), "blue", "red", "black"),
+  pch = c(16, NA, NA, NA),
+  lty = c(NA, 1, 2, 2),
+  lwd = c(NA, 3, 2, 2),
+  bty = "n"
 )
 
 dev.off()
