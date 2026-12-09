@@ -12,7 +12,7 @@
 # comments (i.e. 'Example1', "Example2", 'Example3': Example2 is an item within
 # Example 1)
 
-DataSet = read.csv("E:\\Math 180 hw\\Math 180 Project\\Latest Data as of 11.20.csv",
+DataSet = read.csv("C:\\Users\\Cyrus\\Documents\\Math_180_project\\Latest Data as of 11.20.csv",
                    na.strings = "#N/A", stringsAsFactors = TRUE)
 
 # Removing player names and season as we will not use them as predictors, they
@@ -74,11 +74,13 @@ TrainPrecs = list()
 TestPrecs =  list()
 HoldPrecs = list()
 PosBagTrainTrees = list()
-TrainTestData = matrix(nrow = 3, ncol = 2, dimnames = MatrixNames)
 MatrixNames = list(c("Misclassification", "Percision", "Recall"), c("Train ", "Test"))
+TrainTestData = matrix(nrow = 3, ncol = 2, dimnames = MatrixNames)
 TestRecs = list()
 TrainRecs = list()
 Index = 0
+PosTrainTestData = list()
+cols = c("#00008b", "#8b0000", "#ff0000", "black", "blue")
 
 
 # Dividing 'DataSet' into subsections determined by "Position" 
@@ -356,10 +358,10 @@ PrintInfo = function(Tree, Train, Test, TreeType, DataSplit, f = 1){
     TrainTables[[f]] = table(TrainPreds[[f]], Train[[f]]$AllStar)
     TestTables[[f]] = table(TestPreds[[f]], Test[[f]]$AllStar)
 
-    # Train Misclassification
+    # Train Missclassification
     TrainTestData[1,1] <<- round( (TrainTables[[f]][1,2] + TrainTables[[f]][2,1]) / sum(TrainTables[[f]]), 4)
     
-    # Test Misclassification
+    # Test Missclassification
     TrainTestData[1,2] <<- round( (TestTables[[f]][1,2] + TestTables[[f]][2,1]) / sum(TestTables[[f]]), 4)
     
     # Train Precision
@@ -400,6 +402,8 @@ WTrainTree = tree(AllStar ~., WholeTrain)
 
 # Whole training data set plot
 WTrainRpart = rpart(AllStar ~ ., data = WholeTrain, method = "class") 
+
+plot(WTrainRpart)
 
 rpart.plot(
   WTrainRpart,
@@ -494,18 +498,41 @@ for(f in 1:length(PosDataSets)){
   PrintInfo(Tree = PosBagTrainTrees, Train = PosTrain, Test = PosTest, TreeType = BA, DataSplit = Positions, f = f)
 }
 
+# Bagged tree models are now run with different values for cutoff, which
+# determines what percentage of the tree votes are needed to output classifier
+# normally this is 50% but since so much of our data sets is non-All Stars, I 
+# decided to see if changing the cutoff would change the precision
+
+WBagTrainTrees = list()
+CutOffPrec = seq(.1, .9, .05)
+
+WBagTreesMiss = vector(length = length(CutOffPrec))
+WBagTreesPrec = vector(length = length(CutOffPrec))
+WBagTreesRec = vector(length = length(CutOffPrec))
+CutOffPrec = seq(.1, .9, .05)
 
 
+for(g in 1:length(CutOffPrec)){
+  WBagTrainTrees = randomForest(AllStar ~ ., data = WholeTrain, mtry = Bags , cutoff = c(CutOffPrec[g], 1 - CutOffPrec[g]))
+  PrintInfo(Tree = WBagTrainTrees, Train = WholeTrain, Test = WholeTest, TreeType = BA, DataSplit = W)
+  WBagTreesMiss[g] = TrainTestData[1,2]
+  WBagTreesPrec[g] = TrainTestData[2,2]
+  WBagTreesRec[g] = TrainTestData[3,2]
+}
 
+plot(x = WBagTreesRec, y = WBagTreesPrec, xlab = "Recall", ylab = "Precison", 
+     main = "P-R Curve for Bagged Whole Test Data")
 
+lines(WBagTreesRec, WBagTreesPrec, type = "b", pch = 19, col = cols[f], lwd = 2)
 
+plot(y = WBagTreesMiss ,x = WBagTreesPrec, ylab = "Missclassification", xlab = "Precison", 
+     main = "P - Missclass Curve for Bagged Whole Test Data")
 
-
-
+lines(WBagTreesPrec, WBagTreesMiss, type = "b", pch = 19, col = cols[f], lwd = 2)
+text(WBagTreesPrec, WBagTreesMiss, labels = CutOffPrec, pos = 3)
 
 ################################################################################
-PBagTrainTree = list()
-CutOffPrec = seq(.1, .9, .05)
+PBagTrainTrees = list()
 
 PBagTreesMiss = matrix(nrow = length(CutOffPrec), ncol = length(PosDataSets), dimnames = list(paste(round(1 - CutOffPrec, 2), "Cutoff for All star"), Positions))
 PBagTreesPrec = matrix(nrow = length(CutOffPrec), ncol = length(PosDataSets), dimnames = list(paste(round(1 - CutOffPrec, 2), "Cutoff for All star"), Positions))
@@ -513,36 +540,35 @@ PBagTreesRec = matrix(nrow = length(CutOffPrec), ncol = length(PosDataSets), dim
 
 for(g in 1:length(CutOffPrec)){
   for(f in 1:length(PosDataSets)){
-    PBagTrainTree[[f]] = randomForest(AllStar ~ ., data = PosTrain[[f]], mtry = Bags , cutoff = c(CutOffPrec[g], 1 - CutOffPrec[g]))
-    PrintInfo(Tree = PBagTrainTree, Train = PosTrain, Test = PosTest, TreeType = "Bagged", DataSplit = Positions, f = f)
+    PBagTrainTrees[[f]] = randomForest(AllStar ~ ., data = PosTrain[[f]], mtry = Bags , cutoff = c(CutOffPrec[g], 1 - CutOffPrec[g]))
+    PrintInfo(Tree = PBagTrainTrees, Train = PosTrain, Test = PosTest, TreeType = BA, DataSplit = Positions, f = f)
     PBagTreesMiss[g,f] = TrainTestData[1,2]
     PBagTreesPrec[g,f] = TrainTestData[2,2]
     PBagTreesRec[g,f] = TrainTestData[3,2]
   }
 }
 
-  plot(x = PBagTreesRec,y = PBagTreesPrec, xlab = "Recall", ylab = "Precison", 
-       main = "P-R Curve for Bagged Pos ")
+plot(x = PBagTreesRec,y = PBagTreesPrec, xlab = "Recall", ylab = "Precison", 
+      main = "P-R Curve for Bagged Pos Test Data Sets")
  
-  cols = c("green", "red", "purple", "black", "yellow")
-  for (f in 1:ncol(PBagTreesRec)) {
-    lines(PBagTreesRec[, f], PBagTreesPrec[, f], type = "b", pch = 19, col = cols[f], lwd = 2)
-  }
+for (f in 1:ncol(PBagTreesRec)) {
+  lines(PBagTreesRec[, f], PBagTreesPrec[, f], type = "b", pch = 19, col = cols[f], lwd = 2)
+}
   
-  legend("bottomleft", legend = colnames(PBagTreesRec), col = cols, pch = 19, lty = 1, lwd = 2, cex = 0.7)  
+legend("bottomleft", legend = colnames(PBagTreesRec), col = cols, pch = 19, lty = 1, lwd = 2, cex = 0.7)  
   
 
   
   
-  plot(y = PBagTreesMiss,x = PBagTreesPrec, ylab = "Missclassification", xlab = "Precison", 
-       main = "Precision - Misclassification Curve for Bagged Pos ")
+plot(x = PBagTreesMiss,y = PBagTreesPrec, xlab = "Missclassification", ylab = "Precison", 
+      main = "Prec - Misclass Curve for Bag Pos Test Data")
   
-  cols = c("green", "red", "purple", "black", "yellow")
-  for (f in 1:ncol(PBagTreesMiss)) {
-    lines(PBagTreesPrec[, f], PBagTreesMiss[, f], type = "b", pch = 19, col = cols[f], lwd = 2)
-  }
+ 
+for (f in 1:ncol(PBagTreesMiss)) {
+  lines( PBagTreesMiss[,f], PBagTreesPrec[,f], type = "b", pch = 19, col = cols[f], lwd = 2)
+}
   
-  legend("bottomleft", legend = colnames(PBagTreesRec), col = cols, pch = 19, lty = 1, lwd = 2, cex = 0.7)  
+legend("topright", legend = colnames(PBagTreesRec), col = cols, pch = 19, lty = 1, lwd = 2, cex = 0.7)  
   
   
   
